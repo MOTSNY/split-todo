@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f15">
+  <meta name="description" content="Таймер для списка дел в стиле LiveSplit: план по времени, дедлайн и дельта по каждому делу.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Сплит дел</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app"></div>
+
+  <dialog id="addDialog" class="modal" aria-labelledby="addDialogTitle">
+    <form id="addTaskForm" class="modal-body" novalidate>
+      <h2 class="modal-title" id="addDialogTitle">Задача на ходу</h2>
+      <label class="field">
+        <span>Название</span>
+        <input class="input" id="addName" type="text" maxlength="80" autocomplete="off" placeholder="Что ещё нужно сделать?">
+      </label>
+      <div class="field">
+        <span>Оценка времени</span>
+        <div class="dur-inputs">
+          <label class="dur-box"><input class="input" id="addHours" type="number" inputmode="numeric" min="0" max="99" step="1" value="0" aria-label="Часы"><span>ч</span></label>
+          <label class="dur-box"><input class="input" id="addMins" type="number" inputmode="numeric" min="0" max="59" step="1" value="15" aria-label="Минуты"><span>мин</span></label>
+        </div>
+      </div>
+      <fieldset class="placement">
+        <legend>Куда поставить</legend>
+        <div class="placement-options">
+          <label class="radio-chip"><input type="radio" name="addPlace" value="next"><span>Следующей</span></label>
+          <label class="radio-chip"><input type="radio" name="addPlace" value="end" checked><span>В конец</span></label>
+        </div>
+      </fieldset>
+      <p class="form-error" id="addError" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Отмена</button>
+        <button type="submit" class="btn btn-primary">Добавить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirmDialog" class="modal" aria-labelledby="confirmTitle">
+    <form method="dialog" class="modal-body">
+      <h2 class="modal-title" id="confirmTitle"></h2>
+      <p class="modal-text" id="confirmText"></p>
+      <div class="modal-actions">
+        <button type="submit" value="cancel" class="btn btn-ghost">Отмена</button>
+        <button type="submit" value="ok" class="btn btn-danger" id="confirmOk">Сбросить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
