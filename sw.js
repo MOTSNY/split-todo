@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const CACHE_NAME = 'split-do-' + CACHE_VERSION;
 
 const PRECACHE = [

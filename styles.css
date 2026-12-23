@@ -287,7 +287,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   column-gap: 4px;
-  align-items: start;
+  align-items: center;
 }
 
 .drag-handle {
@@ -322,24 +322,24 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
   row-gap: 1px;
-  align-items: baseline;
+  align-items: center;
   min-width: 0;
 }
 
 .task-num {
   grid-column: 1;
-  grid-row: 1;
-  flex: none;
+  grid-row: 1 / span 2;
+  align-self: center;
   min-width: 1.4em;
   font-size: 0.8rem;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .task-name {
   grid-column: 2;
   grid-row: 1;
-  flex: 1;
   min-width: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -349,7 +349,6 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   grid-column: 2;
   grid-row: 2;
   justify-self: start;
-  flex: none;
   white-space: nowrap;
   font-size: 0.85rem;
   color: var(--muted);
@@ -358,10 +357,11 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .task-tools {
   grid-column: 3;
   grid-row: 1;
+  align-self: center;
   display: flex;
   justify-content: flex-end;
   gap: 0;
-  margin: -7px -8px 0 0;
+  margin: 0 -8px 0 0;
 }
 
 .drag-hint {
@@ -940,11 +940,6 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 @media (min-width: 560px) {
   .app { padding-left: 20px; padding-right: 20px; }
   .task-view { column-gap: 10px; }
-  .task-main {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
   .timer-card { padding: 24px 24px 20px; }
   .current-card { padding: 16px 20px; }
   .splits-card { padding: 16px 20px 10px; }
