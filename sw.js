@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const CACHE_NAME = 'split-do-' + CACHE_VERSION;
 
 const PRECACHE = [
@@ -13,10 +13,15 @@ const PRECACHE = [
 ];
 
 self.addEventListener('install', (event) => {
+  // cache: 'reload' — чтобы новый service worker не собрал в кэш старые файлы
+  // из HTTP-кэша браузера (GitHub Pages кэширует статику на несколько минут).
+  const requests = PRECACHE.map(
+    (url) => new Request(new URL(url, self.registration.scope), { cache: 'reload' })
+  );
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => cache.addAll(requests))
       .then(() => self.skipWaiting())
   );
 });
