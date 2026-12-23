@@ -8,8 +8,7 @@
   /* ---------- icons ---------- */
 
   const ICON = {
-    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>',
-    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12l7 7 7-7"/></svg>',
+    grip: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>',
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -509,7 +508,7 @@
     render();
   }
 
-  function moveTask(id, dir) {
+  function moveTask(id, dir, keepFocus) {
     const idx = state.tasks.findIndex(function (t) { return t.id === id; });
     const j = idx + dir;
     if (idx < 0 || j < 0 || j >= state.tasks.length) return;
@@ -517,6 +516,128 @@
     state.tasks[idx] = state.tasks[j];
     state.tasks[j] = tmp;
     ui.editingId = null;
+    save();
+    render();
+    if (keepFocus) {
+      const rows = app.querySelectorAll('.task-item[data-task-id]');
+      for (let k = 0; k < rows.length; k += 1) {
+        if (rows[k].dataset.taskId === id) {
+          const handle = rows[k].querySelector('.drag-handle');
+          if (handle) handle.focus();
+          break;
+        }
+      }
+    }
+  }
+
+  /* ---------- drag & drop reorder ---------- */
+
+  let drag = null;
+
+  function dragUpdatePlaceholder(clientY) {
+    if (!drag || !drag.started) return;
+    const list = drag.row.parentNode;
+    if (!list) return;
+    const items = Array.prototype.slice.call(list.children).filter(function (el) {
+      return el !== drag.row && el.classList.contains('task-item');
+    });
+    let target = null;
+    for (let i = 0; i < items.length; i += 1) {
+      const r = items[i].getBoundingClientRect();
+      if (clientY < r.top + r.height / 2) {
+        target = items[i];
+        break;
+      }
+    }
+    if (target) {
+      if (drag.row.nextElementSibling !== target) list.insertBefore(drag.row, target);
+    } else if (items.length) {
+      const last = items[items.length - 1];
+      if (drag.row.previousElementSibling !== last) list.appendChild(drag.row);
+    }
+  }
+
+  function dragAutoScroll() {
+    const d = drag;
+    if (!d || !d.started) return;
+    const y = d.lastY;
+    const topZone = 72;
+    const bottomZone = window.innerHeight - 120;
+    let speed = 0;
+    if (y < topZone) speed = -Math.ceil((topZone - y) * 0.25);
+    else if (y > bottomZone) speed = Math.ceil((y - bottomZone) * 0.25);
+    if (speed !== 0) {
+      speed = Math.max(-14, Math.min(14, speed));
+      const before = window.scrollY;
+      window.scrollBy(0, speed);
+      if (window.scrollY !== before) dragUpdatePlaceholder(y);
+    }
+    d.raf = requestAnimationFrame(dragAutoScroll);
+  }
+
+  function dragStartVisual() {
+    const d = drag;
+    const row = d.row;
+    const rect = row.getBoundingClientRect();
+    const cs = window.getComputedStyle(row);
+    d.started = true;
+    d.height = rect.height;
+    d.width = rect.width;
+    const ghost = row.cloneNode(true);
+    ghost.classList.add('drag-ghost');
+    ghost.classList.remove('drag-placeholder');
+    ghost.removeAttribute('data-task-id');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = '0px';
+    ghost.style.paddingTop = cs.paddingTop;
+    ghost.style.paddingBottom = cs.paddingBottom;
+    ghost.style.transform = 'translate3d(0,' + (d.lastY - d.offsetY) + 'px,0)';
+    document.body.appendChild(ghost);
+    d.ghost = ghost;
+    row.classList.add('drag-placeholder');
+    document.body.classList.add('is-reordering');
+    d.raf = requestAnimationFrame(dragAutoScroll);
+  }
+
+  function endDrag(commit) {
+    const d = drag;
+    if (!d) return;
+    drag = null;
+    if (d.raf) cancelAnimationFrame(d.raf);
+    if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    if (d.row) d.row.classList.remove('drag-placeholder');
+    document.body.classList.remove('is-reordering');
+    try {
+      if (d.handle.hasPointerCapture(d.pointerId)) d.handle.releasePointerCapture(d.pointerId);
+    } catch (err) { /* ignore */ }
+    if (!d.started) return;
+    if (!commit) {
+      render();
+      return;
+    }
+    const list = d.row.parentNode;
+    if (!list) {
+      render();
+      return;
+    }
+    const byId = {};
+    state.tasks.forEach(function (t) { byId[t.id] = t; });
+    const next = [];
+    const items = list.querySelectorAll('.task-item[data-task-id]');
+    for (let i = 0; i < items.length; i += 1) {
+      const id = items[i].dataset.taskId;
+      if (byId[id]) {
+        next.push(byId[id]);
+        delete byId[id];
+      }
+    }
+    state.tasks.forEach(function (t) {
+      if (byId[t.id]) next.push(t);
+    });
+    state.tasks = next;
     save();
     render();
   }
@@ -582,17 +703,16 @@
     return t.added ? ' <span class="badge added">добавлено</span>' : '';
   }
 
-  function viewRowHtml(t, i, n) {
-    return '<li class="task-item">' +
+  function viewRowHtml(t, i, dragDisabled) {
+    return '<li class="task-item" data-task-id="' + esc(t.id) + '">' +
       '<div class="task-view">' +
+        '<button type="button" class="drag-handle" data-drag-handle aria-label="Перетащить дело «' + esc(t.name) + '». Стрелки вверх и вниз на клавиатуре тоже меняют порядок." title="Перетащить"' + (dragDisabled ? ' disabled' : '') + '>' + ICON.grip + '</button>' +
         '<div class="task-main">' +
           '<span class="task-num">' + (i + 1) + '</span>' +
           '<span class="task-name">' + esc(t.name) + '</span>' +
           '<span class="task-plan mono">' + fmtWords(t.minutes * MIN_MS) + '</span>' +
         '</div>' +
         '<div class="task-tools">' +
-          '<button type="button" class="icon-btn" data-action="move-up" data-id="' + esc(t.id) + '" aria-label="Переместить выше" title="Выше"' + (i === 0 ? ' disabled' : '') + '>' + ICON.up + '</button>' +
-          '<button type="button" class="icon-btn" data-action="move-down" data-id="' + esc(t.id) + '" aria-label="Переместить ниже" title="Ниже"' + (i === n - 1 ? ' disabled' : '') + '>' + ICON.down + '</button>' +
           '<button type="button" class="icon-btn" data-action="edit-task" data-id="' + esc(t.id) + '" aria-label="Изменить" title="Изменить">' + ICON.edit + '</button>' +
           '<button type="button" class="icon-btn icon-danger" data-action="delete-task" data-id="' + esc(t.id) + '" aria-label="Удалить" title="Удалить">' + ICON.trash + '</button>' +
         '</div>' +
@@ -759,7 +879,7 @@
     const hint = prepHintState(dl, now);
     const forecast = prepForecastState(now);
     const itemsHtml = tasks.map(function (t, i) {
-      return ui.editingId === t.id ? editRowHtml(t) : viewRowHtml(t, i, tasks.length);
+      return ui.editingId === t.id ? editRowHtml(t) : viewRowHtml(t, i, ui.editingId != null);
     }).join('');
 
     let footerHtml = '';
@@ -798,7 +918,8 @@
       '<section class="card tasks-card">' +
         '<div class="card-head"><h2>Дела</h2><span class="muted small">' + (tasks.length ? tasks.length + ' шт · ' + esc(fmtWords(totalMs)) : '') + '</span></div>' +
         (tasks.length
-          ? '<ul class="task-list">' + itemsHtml + '</ul>'
+          ? '<ul class="task-list">' + itemsHtml + '</ul>' +
+            (tasks.length > 1 ? '<p class="drag-hint">Перетаскивай дела за ручку слева, чтобы изменить порядок.</p>' : '')
           : '<div class="empty-state">' + ICON.clock + '<p>Пока пусто. Добавь первое дело и оцени, сколько времени оно займёт.</p></div>') +
       '</section>' +
 
@@ -1119,12 +1240,6 @@
         save();
         render();
         break;
-      case 'move-up':
-        moveTask(id, -1);
-        break;
-      case 'move-down':
-        moveTask(id, 1);
-        break;
       case 'edit-task':
         ui.editingId = id;
         ui.focusTarget = 'edit';
@@ -1171,6 +1286,82 @@
   app.addEventListener('change', function (e) {
     const el = e.target.closest('[data-change="deadline"]');
     if (el) onDeadlineChange(el);
+  });
+
+  app.addEventListener('pointerdown', function (e) {
+    if (drag) return;
+    if (e.button != null && e.button !== 0) return;
+    const handle = e.target.closest('[data-drag-handle]');
+    if (!handle || handle.disabled) return;
+    if (ui.editingId || state.run) return;
+    const row = handle.closest('.task-item');
+    if (!row || !row.dataset.taskId) return;
+    const rect = row.getBoundingClientRect();
+    drag = {
+      pointerId: e.pointerId,
+      handle: handle,
+      row: row,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetY: e.clientY - rect.top,
+      lastY: e.clientY,
+      started: false,
+      ghost: null,
+      raf: 0,
+    };
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+
+  window.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.lastY = e.clientY;
+    if (!drag.started) {
+      if (Math.abs(e.clientX - drag.startX) < 6 && Math.abs(e.clientY - drag.startY) < 6) return;
+      dragStartVisual();
+    }
+    e.preventDefault();
+    if (drag.ghost) {
+      drag.ghost.style.transform = 'translate3d(0,' + (e.clientY - drag.offsetY) + 'px,0)';
+    }
+    dragUpdatePlaceholder(e.clientY);
+  });
+
+  window.addEventListener('pointerup', function (e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    endDrag(drag.started);
+  });
+
+  window.addEventListener('pointercancel', function (e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    endDrag(false);
+  });
+
+  window.addEventListener('lostpointercapture', function (e) {
+    if (!drag || e.pointerId !== drag.pointerId || !drag.started) return;
+    // Перенос строки в DOM сбрасывает захват указателя — забираем его обратно,
+    // чтобы перетаскивание не прерывалось (актуально для мыши и touch).
+    try { drag.handle.setPointerCapture(e.pointerId); } catch (err) { /* window-слушатели продолжат вести drag */ }
+  });
+
+  app.addEventListener('keydown', function (e) {
+    if (drag) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        endDrag(false);
+      }
+      return;
+    }
+    const handle = e.target.closest ? e.target.closest('[data-drag-handle]') : null;
+    if (!handle || handle.disabled) return;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const row = handle.closest('.task-item');
+    if (!row || !row.dataset.taskId) return;
+    e.preventDefault();
+    moveTask(row.dataset.taskId, e.key === 'ArrowUp' ? -1 : 1, true);
+  });
+
+  window.addEventListener('blur', function () {
+    if (drag && drag.started) endDrag(false);
   });
 
   addTaskForm.addEventListener('submit', function (e) {
